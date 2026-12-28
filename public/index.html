@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f7b267">
+<title>치즈의 대탈출 — 1인칭 고양이 시점 3D</title>
+<link rel="stylesheet" href="style.css?v=3">
+<script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+
+  <!-- 로딩 -->
+  <div id="loadScreen">
+    <div class="loadCard">
+      <div class="loadPaw">🐾</div>
+      <div class="loadTitle">치즈의 대탈출</div>
+      <div class="loadBar"><i id="loadBarFill"></i></div>
+      <div class="loadText" id="loadText">집사 몰래… 치즈가 준비 중 🐾</div>
+    </div>
+  </div>
+
+  <!-- HUD -->
+  <div id="hud" class="hidden">
+    <div id="objCard">
+      <div id="objStep">목표 1 / 4</div>
+      <div id="objTitle">…</div>
+      <div id="objHint">…</div>
+      <div id="inv"></div>
+    </div>
+
+    <div id="topRight">
+      <div id="trRow">
+        <div id="hearts">❤️❤️❤️</div>
+        <div id="timer">⏱ 0:00</div>
+      </div>
+      <canvas id="minimap" width="200" height="160"></canvas>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="prompt" class="hidden"><kbd>E</kbd><span id="promptText">냥펀치</span></div>
+
+    <div id="dialog" class="hidden">
+      <div class="dAvatar" id="dAvatar">🐟</div>
+      <div class="dBody">
+        <div class="dName" id="dName">몽실</div>
+        <div class="dText" id="dText">…</div>
+      </div>
+    </div>
+
+    <div id="butlerSay" class="hidden"><span id="butlerName">집사</span><span id="butlerText">…</span></div>
+    <div id="chaseWarn" class="hidden">😱 집사에게 들켰다! 숨어!!</div>
+    <div id="toastWrap"></div>
+
+    <div id="alertVig"></div>
+    <div id="hideVig"></div>
+
+    <div id="staminaWrap"><div id="staminaBar"></div></div>
+    <div id="hintBar">WASD 이동 · Space 점프 · Shift 질주 · E 냥펀치/대화 · 마우스 시점 · V 3인칭 · M 소리</div>
+  </div>
+
+  <!-- 모바일 컨트롤 -->
+  <div id="mobile" class="hidden">
+    <div id="joy"><div id="joyKnob"></div></div>
+    <div id="mBtns">
+      <button id="btnRun" class="mBtn small" type="button" aria-label="달리기">💨</button>
+      <button id="btnJump" class="mBtn" type="button" aria-label="점프">⬆️<small>점프</small></button>
+      <button id="btnAct" class="mBtn act" type="button" aria-label="냥펀치">🐾<small id="btnActLabel">냥펀치</small></button>
+    </div>
+  </div>
+
+  <!-- 컷신 텍스트 -->
+  <div id="cutText" class="hidden"><span>자유다!!</span><small>냐아앙~ 🐾</small></div>
+  <div id="fade"></div>
+
+  <!-- 타이틀 -->
+  <div id="title" class="screen">
+    <div class="titleCard">
+      <div class="logoTop">🐾 🐈 🐾</div>
+      <h1 class="logo">치즈의 <span>대탈출</span></h1>
+      <p class="tagline">1인칭 고양이 시점 · 오늘은 꼭 바깥세상으로!</p>
+      <p class="blurb">골든아워 햇살 가득한 집. 집사 몰래 <b>냥펀치</b>로 물건을 날리고, <b>소파 밑</b>에 숨고, 냉장고 위 열쇠를 찾아 <b>베란다 너머 정원</b>으로 탈출하라!</p>
+      <div class="titleBtns">
+        <button id="btnStart" class="btn big" type="button">🐾 모험 시작</button>
+        <button id="btnBoard" class="btn ghost" type="button">🏆 순위표</button>
+      </div>
+      <div class="keys">
+        <div><kbd>WASD</kbd> 이동</div>
+        <div><kbd>Space</kbd> 점프</div>
+        <div><kbd>Shift</kbd> 질주</div>
+        <div><kbd>E</kbd> 냥펀치·대화·줍기</div>
+        <div><kbd>마우스</kbd> 시점</div>
+        <div><kbd>V</kbd> 3인칭</div>
+        <div><kbd>M</kbd> 소리</div>
+      </div>
+      <div class="best" id="titleBest">🏆 최고 기록 불러오는 중…</div>
+    </div>
+    <div class="titleFoot">웹 오디오 · Three.js 로컬 번들 · CDN 없음</div>
+  </div>
+
+  <!-- 클리어 -->
+  <div id="clear" class="screen hidden">
+    <div class="resultCard">
+      <div class="resultTitle">🎉 탈출 성공!! 🐾</div>
+      <div class="resultSub">치즈가 햇살 가득한 정원으로 뛰어나왔다!</div>
+      <div class="rankStamp" id="rankStamp">S</div>
+      <div class="statsGrid">
+        <div><span>⏱ 클리어 시간</span><b id="stTime">--</b></div>
+        <div><span>🐾 냥펀치 장난</span><b id="stKnocks">0</b></div>
+        <div><span>😱 들킨 횟수</span><b id="stDetect">0</b></div>
+        <div><span>❤️ 남은 하트</span><b id="stHearts">3</b></div>
+      </div>
+      <div class="submitRow">
+        <input id="nickInput" maxlength="16" placeholder="닉네임 (최대 16자)" autocomplete="off">
+        <button id="btnSubmit" class="btn small" type="button">🏆 순위표 등록</button>
+      </div>
+      <div id="submitMsg"></div>
+      <div class="resultBtns">
+        <button id="btnRetry" class="btn ghost" type="button">🔄 다시 도전</button>
+        <button id="btnClearBoard" class="btn ghost" type="button">🏆 순위표 보기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 게임 오버 -->
+  <div id="gameover" class="screen hidden">
+    <div class="resultCard go">
+      <div class="resultTitle">😿 또 잡혔다…</div>
+      <div class="resultSub" id="goSub">집사에게 오늘도 들켜버렸다. 다음엔 꼭 나가자!</div>
+      <div class="goEmoji">🏠🐾</div>
+      <div class="statsGrid">
+        <div><span>⏱ 버틴 시간</span><b id="goTime">--</b></div>
+        <div><span>🐾 냥펀치 장난</span><b id="goKnocks">0</b></div>
+      </div>
+      <div class="resultBtns">
+        <button id="btnGoRetry" class="btn big" type="button">🔄 다시 도전</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 순위표 -->
+  <div id="board" class="screen hidden">
+    <div class="boardCard">
+      <div class="boardHead">
+        <div class="boardTitle">🏆 탈출 순위표</div>
+        <button id="btnBoardClose" class="btn ghost tiny" type="button">✕ 닫기</button>
+      </div>
+      <div class="boardSub">빠른 시간 · 적은 들킴 · 적은 장난 순! (닉네임별 최고 기록)</div>
+      <div id="boardList" class="boardList"><div class="boardEmpty">불러오는 중…</div></div>
+      <div class="boardFoot">
+        <button id="btnBoardRefresh" class="btn ghost tiny" type="button">🔄 새로고침</button>
+        <span id="boardNote"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="js/main.js?v=3"></script>
+</body>
+</html>
