@@ -1,0 +1,5 @@
+node_modules/
+data/leaderboard.json
+data/*.corrupt-*
+*.log
+.DS_Store
