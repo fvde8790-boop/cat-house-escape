@@ -1,0 +1,19 @@
+{
+  "name": "cat-house-escape",
+  "version": "1.0.0",
+  "private": true,
+  "description": "치즈의 대탈출: 오늘은 꼭 바깥세상으로! — 햇살 가득한 집을 탈출하는 3D 고양이 스토리 어드벤처 + 리더보드",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node tests/server.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "three": "^0.170.0"
+  }
+}
