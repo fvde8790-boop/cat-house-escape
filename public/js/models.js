@@ -88,87 +88,86 @@ export const FUR_CREAM = {
 // 1) 1인칭 고양이 앞발 (Shell Fur 뷰모델) — 팔뚝→발등→4개 발가락→핑크 젤리
 // ═══════════════════════════════════════════════════════════════
 export function buildPaws(T) {
+  // 계층형 다관절 뷰모델: (화면 밖)어깨 피벗 → 윗팔 → 팔꿈치 관절 → 아래팔 → 손목 관절 → 발등 → 발가락 4개
   const root = new THREE.Group();
-  root.scale.setScalar(0.86);
   const padMat = std(0xf58fa2, { roughness: 0.32, metalness: 0, emissive: new THREE.Color(0x3a141c), emissiveIntensity: 0.5 });
   const padMat2 = std(0xffa8b6, { roughness: 0.28, metalness: 0, emissive: new THREE.Color(0x3a141c), emissiveIntensity: 0.4 });
 
-  // 한 번 만들어 양쪽이 공유하는 고폴리 지오메트리
-  // 팔뚝: 아주 길게(0.62m) — 뒤쪽(어깨) 끝은 카메라 뒤로 완전히 빠져 절대 화면에 안 보여요!
-  const forearmGeo = new THREE.CapsuleGeometry(0.036, 0.62, 12, 26); // 로컬 y = 길이축
+  // 공유 고폴리 지오메트리
+  const upperGeo = new THREE.CapsuleGeometry(0.036, 0.20, 12, 24);   // 윗팔
+  const elbowGeo = new THREE.SphereGeometry(0.047, 24, 18);          // 팔꿈치 관절 구
+  const foreGeo = new THREE.CapsuleGeometry(0.034, 0.14, 12, 24);    // 아래팔
+  const wristGeo = new THREE.SphereGeometry(0.045, 22, 16);          // 손목 관절 구
   const pawGeo = scaleGeo(new THREE.SphereGeometry(0.052, 30, 24), 1.06, 0.8, 1.14);
   const toeGeo = scaleGeo(new THREE.SphereGeometry(0.0225, 18, 14), 1.0, 0.92, 1.4);
+  const cuffGeo = scaleGeo(new THREE.SphereGeometry(0.042, 18, 14), 1.05, 0.9, 0.8);
 
   function makePaw(side) {
-    const g = new THREE.Group();
-    // 1) 긴 팔뚝 (주황 태비 — 줄무늬 밴드)
-    const arm = makeFur(forearmGeo, { ...FUR_ORANGE, layers: 12, stripeFreq: 8.2, stripeOffset: 0.055, furLength: 0.015, density: [16, 15], tipLight: 0.3 });
-    arm.rotation.x = Math.PI / 2;
-    arm.position.set(0, 0.004, 0.29); // 앞끝 z ≈ -0.056, 뒤끝 z ≈ +0.636 (카메라 뒤)
-    g.add(arm);
-    // 2) 둥근 발등 (흰 양말 — 보송보송 14겹)
+    const shoulder = new THREE.Group(); // 화면 밖 어깨 피벗 (near-plane 밖)
+    shoulder.position.set(side * 0.21, -0.365, 0.03);
+
+    // 윗팔 (주황 태비)
+    const upper = makeFur(upperGeo, { ...FUR_ORANGE, layers: 10, stripeFreq: 9.5, stripeOffset: 0.03, furLength: 0.014, density: [14, 9], tipLight: 0.3, gravity: 0.0015 });
+    upper.rotation.x = Math.PI / 2; upper.position.set(0, 0.004, -0.12);
+    shoulder.add(upper);
+
+    // 팔꿈치 관절
+    const elbow = new THREE.Group(); elbow.position.set(0, 0.002, -0.26); shoulder.add(elbow);
+    const elbowBall = makeFur(elbowGeo, { ...FUR_ORANGE, layers: 10, stripeMix: 0.22, stripeFreq: 22, stripeOffset: 0.01, furLength: 0.013, density: [14, 11], tipLight: 0.34, gravity: 0.0015 });
+    elbow.add(elbowBall);
+
+    // 아래팔
+    const fore = makeFur(foreGeo, { ...FUR_ORANGE, layers: 10, stripeFreq: 12, stripeOffset: 0.04, furLength: 0.013, density: [14, 9], tipLight: 0.3, gravity: 0.0015 });
+    fore.rotation.x = Math.PI / 2; fore.position.set(0, 0.002, -0.105);
+    elbow.add(fore);
+
+    // 손목 관절 (주황 태비 관절 구 — 흰 양말은 발등부터)
+    const wrist = new THREE.Group(); wrist.position.set(0, 0.004, -0.20); elbow.add(wrist);
+    wrist.add(makeFur(wristGeo, { ...FUR_ORANGE, layers: 8, stripeMix: 0.15, stripeFreq: 20, furLength: 0.0115, density: [16, 12], tipLight: 0.3 }));
+    // 발목 솜털 커프스 (오렌지→크림 자연스러운 경계)
+    const cuff = makeFur(cuffGeo, { ...FUR_ORANGE, color: 0xf0a25c, tipColor: 0xffe7c4, stripeMix: 0.12, furLength: 0.014, density: [14, 8], gravity: 0.002 });
+    cuff.position.set(0, 0.004, 0.012); cuff.scale.setScalar(0.88); wrist.add(cuff);
+
+    // 발등 (흰 양말 14겹)
     const paw = makeFur(pawGeo, { ...FUR_CREAM, layers: 14, furLength: 0.0125, density: [22, 13] });
-    paw.position.set(0, 0.002, -0.088);
-    g.add(paw);
-    // 3) 통통한 발가락 4개 (각각 퍼 셸)
+    paw.position.set(0, 0.0, -0.062); wrist.add(paw);
+
+    // 통통한 발가락 4개 + 젤리 콩
     const toeX = [-0.043, -0.0145, 0.0145, 0.043];
-    const toeZ = [-0.146, -0.161, -0.161, -0.146];
-    const toes = [];
+    const toeZ = [-0.120, -0.135, -0.135, -0.120];
     for (let i = 0; i < 4; i++) {
       const tx = toeX[i], tz = toeZ[i];
       const toe = makeFur(toeGeo, { ...FUR_CREAM, layers: 6, furLength: 0.01, density: [14, 9], sway: 0.0005, gravity: 0.0006 });
-      toe.position.set(tx, 0.007, tz);
-      toe.rotation.y = -tx * 2.4;
-      toe.rotation.x = -0.08;
-      g.add(toe);
-      toes.push(toe);
-      // 발가락 젤리 콩
-      const bean = sph(0.0118, padMat2, tx, -0.0165, tz - 0.0105, 12, 8);
-      bean.scale.set(1.0, 0.7, 1.15); bean.castShadow = false; g.add(bean);
+      toe.position.set(tx, 0.006, tz);
+      toe.rotation.y = -tx * 2.4; toe.rotation.x = -0.08;
+      wrist.add(toe);
+      const bean = sph(0.0118, padMat2, tx, -0.018, tz - 0.0105, 12, 8);
+      bean.scale.set(1.0, 0.7, 1.15); bean.castShadow = false; wrist.add(bean);
     }
-    // 4) 메인 핑크 젤리 패드
-    const pad = sph(0.0245, padMat, 0, -0.031, -0.094, 16, 10);
-    pad.scale.set(1.08, 0.42, 0.95); pad.castShadow = false; g.add(pad);
-    // 5) 발목 위 솜털
-    const tuft = makeFur(scaleGeo(new THREE.SphereGeometry(0.028, 16, 12), 1.25, 0.7, 1.0), { ...FUR_ORANGE, layers: 7, furLength: 0.018, density: [12, 7], gravity: 0.002, stripeFreq: 14, stripeOffset: 0.02 });
-    tuft.position.set(0, 0.028, -0.03);
-    g.add(tuft);
-    g.userData.side = side;
-    g.userData.toes = toes;
-    return g;
-  }
+    const pad = sph(0.0245, padMat, 0, -0.032, -0.066, 16, 10);
+    pad.scale.set(1.08, 0.42, 0.95); pad.castShadow = false; wrist.add(pad);
 
-  const left = makePaw(-1); const right = makePaw(1);
-  const baseL = new THREE.Vector3(-0.16, -0.18, -0.47);
-  const baseR = new THREE.Vector3(0.16, -0.18, -0.47);
-  left.position.copy(baseL); right.position.copy(baseR);
-  left.rotation.set(0.14, -0.26, -0.1);
-  right.rotation.set(0.14, 0.26, 0.1);
-  root.add(left, right);
+    return { side, shoulder, elbow, wrist };
+  }
+  const rigs = [makePaw(-1), makePaw(1)];
+  rigs.forEach(r => root.add(r.shoulder));
 
   const TAU = Math.PI * 2;
-  let phase = 0;           // 보행 사이클 (2걸음 = 1사이클)
-  let walkBlend = 0;       // 걷기 자세 블렌딩
-  let airBlend = 0;        // 공중 자세 블렌딩
-  let hideBlend = 0;       // 숨기 자세 블렌딩
-  let punchTime = -1;
-  let punchActive = false;
-  // 아이들 꼼지락
-  let idleT = 0; let nextFidget = 2.6 + Math.random() * 2.5; let fidgetT = -1; let fidgetSide = 0; let fidgetCount = 0;
+  const BASE_PITCH = 0.35, BASE_YAW = 0.09, BASE_ROLL = 0.05;
+  let phase = 0, walkBlend = 0, airBlend = 0, hideBlend = 0;
+  let punchTime = -1, punchActive = false;
+  let idleT = 0, nextFidget = 2.6 + Math.random() * 2.5, fidgetT = -1, fidgetSide = 0, fidgetCount = 0;
+  const lerp = THREE.MathUtils.lerp;
 
   function update(dt, st) {
-    const speed = st.speed || 0;
-    const sprint = !!st.sprint;
-    const grounded = !!st.grounded;
-    const hidden = !!st.hidden;
+    const speed = st.speed || 0, sprint = !!st.sprint, grounded = !!st.grounded, hidden = !!st.hidden;
     const t = st.t || 0;
     const moving = speed > 0.18 && grounded;
 
-    // 보행 사이클: 실제 이동 거리 기반 (발소리 stride 와 동기화!)
-    const cycleLen = sprint ? 1.56 : 1.12; // 한 사이클(두 걸음)당 거리
+    // 보행 사이클 (실제 이동 거리 기반 — 발소리 stride 와 동기화)
+    const cycleLen = sprint ? 1.56 : 1.12;
     if (moving) phase = (phase + dt * (speed / cycleLen) * TAU) % TAU;
-    const kBlend = 1 - Math.exp(-dt * 12);
-    walkBlend += ((moving ? 1 : 0) - walkBlend) * kBlend;
+    walkBlend += ((moving ? 1 : 0) - walkBlend) * (1 - Math.exp(-dt * 12));
     airBlend += ((grounded ? 0 : 1) - airBlend) * (1 - Math.exp(-dt * 10));
     hideBlend += ((hidden ? 1 : 0) - hideBlend) * (1 - Math.exp(-dt * 12));
 
@@ -177,122 +176,151 @@ export function buildPaws(T) {
       idleT += dt;
       if (fidgetT < 0 && idleT > nextFidget) { fidgetT = 0; fidgetSide = (fidgetCount++) % 2; }
       if (fidgetT >= 0) { fidgetT += dt; if (fidgetT > 0.72) { fidgetT = -1; idleT = 0; nextFidget = 3.5 + Math.random() * 3.5; } }
-    } else if (!moving) { idleT = Math.min(idleT, nextFidget - 1); }
+    } else if (!moving) { idleT = Math.min(idleT, Math.max(0, nextFidget - 1)); }
 
-    const zAmp = sprint ? 0.085 : 0.052;
-    const liftAmp = sprint ? 0.072 : 0.05;
-    const stanceFrac = 0.58;
-
-    const pose = [0, 1].map(i => {
-      const side = i === 0 ? -1 : 1;
-      // 기본값
-      const o = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 };
-      // ── 걷기/달리기: 교대 디딤·구르기 사이클
-      if (walkBlend > 0.001) {
-        const u = ((phase / TAU) + (i === 0 ? 0 : 0.5)) % 1;
-        let wz = 0, wy = 0, wrx = 0, wrz = 0;
-        if (u < stanceFrac) {
-          // 딛기(stance): 앞쪽에서 땅을 누르며 뒤로 밀어 차기 (발가락 → 발바닥 굴림)
-          const s = u / stanceFrac;
-          const e = s * s * (3 - 2 * s);
-          wz = THREE.MathUtils.lerp(-zAmp, zAmp, e);
-          wy = 0.004 * Math.sin(s * Math.PI);
-          wrx = THREE.MathUtils.lerp(-0.34, 0.14, Math.pow(s, 0.8)); // 앞 발끝 찍고 → 뒤꿈치로 차내기
-          wrz = side * (0.05 + 0.05 * Math.sin(s * Math.PI));
-        } else {
-          // 들기(swing): 들어올려 앞으로 쭉 뻗으며 내려놓기
-          const s = (u - stanceFrac) / (1 - stanceFrac);
-          const e = s * s * (3 - 2 * s);
-          const lift = Math.sin(Math.PI * s);
-          wz = THREE.MathUtils.lerp(zAmp, -zAmp, e);
-          wy = lift * liftAmp;
-          wrx = THREE.MathUtils.lerp(0.14, -0.34, e) - lift * 0.16;
-          wrz = side * (0.05 - 0.10 * lift);
-        }
-        o.z += wz * walkBlend; o.y += wy * walkBlend; o.rx += wrx * walkBlend; o.rz += wrz * walkBlend;
-      }
-      // ── 호흡 (가만히 있을 때도 살아있게)
-      const breath = Math.sin(t * 1.9 + i * 0.7) * 0.0055;
-      o.y += breath * (1 - walkBlend * 0.5);
-      o.rx += Math.sin(t * 0.9 + i * 0.5) * 0.012 * (1 - walkBlend);
-      // ── 아이들 꼼지락: 한쪽 발끝을 살짝 들어 흔들기
-      if (fidgetT >= 0 && fidgetSide === i) {
-        const f = fidgetT / 0.72; const env = Math.sin(Math.PI * f);
-        o.y += env * 0.034; o.z -= env * 0.018; o.rx -= env * 0.42;
-        o.rz += side * env * 0.12; o.x += side * env * 0.012;
-        o.ry += Math.sin(f * Math.PI * 3) * 0.08 * env;
-      }
-      // ── 공중: 살짝 오므렸다가 떨어질 땐 앞으로 뻗기
-      if (airBlend > 0.001) {
-        const vyK = THREE.MathUtils.clamp((st.vy || 0) * 0.14, -1, 1); // +상승 / -하강
-        const ay = 0.048 - vyK * 0.018;
-        const az = -0.05 + vyK * 0.02;
-        const arx = -0.22 - vyK * 0.22;
-        o.y += ay * airBlend; o.z += az * airBlend; o.rx += arx * airBlend;
-        o.x += side * 0.014 * airBlend;
-      }
-      // ── 숨기: 몸 쪽으로 앞발을 접어 웅크림
-      if (hideBlend > 0.001) {
-        o.y -= 0.095 * hideBlend; o.z += 0.07 * hideBlend;
-        o.x -= side * 0.04 * hideBlend;
-        o.rx += 0.34 * hideBlend; o.rz -= side * 0.26 * hideBlend;
-      }
-      return o;
-    });
-
-    // ── 냥펀치 타임라인 (0 ~ 0.46s): 예비동작 → 호 그리며 휘두르기 → 통통 복귀
-    let lunge = 0, twist = 0;
+    // 냥펀치 타임라인 진행 (한 번만)
+    let punchState = null;
     if (punchTime >= 0) {
       punchTime += dt;
       const pt = punchTime;
-      const R = pose[1], L = pose[0];
-      if (pt < 0.11) {
-        // 와인드업: 오른발을 뒤로 살짝 당기며 웅크림
-        const e = Math.pow(pt / 0.11, 2);
-        R.x += 0.075 * e; R.y += 0.06 * e; R.z += 0.09 * e;
-        R.rx += -0.55 * e; R.rz += 0.6 * e; R.ry += 0.35 * e;
-        L.x -= 0.02 * e; L.y -= 0.008 * e;
-        lunge = 0.025 * e; twist = -0.06 * e;
-      } else if (pt < 0.23) {
-        // 휙! 호를 그리며 앞-왼쪽으로 스윕
-        const s = (pt - 0.11) / 0.12; const e = 1 - Math.pow(1 - s, 3);
-        R.x = THREE.MathUtils.lerp(0.075, -0.115, e);
-        R.y = THREE.MathUtils.lerp(0.06, 0.10, e) + Math.sin(s * Math.PI) * 0.035;
-        R.z = THREE.MathUtils.lerp(0.09, -0.30, e);
-        R.rx = THREE.MathUtils.lerp(-0.55, 0.95, e);
-        R.rz = THREE.MathUtils.lerp(0.6, -1.45, e);
-        R.ry = THREE.MathUtils.lerp(0.35, -0.62, e);
-        L.x -= 0.05 * e; L.y += 0.02 * e; L.rz += 0.22 * e;
-        lunge = THREE.MathUtils.lerp(0.025, 0.07, e); twist = THREE.MathUtils.lerp(-0.06, 0.11, e);
-      } else if (pt < 0.46) {
-        // 복귀 (살짝 오버슈트하며 통통)
-        const s = (pt - 0.23) / 0.23; const e = 1 - Math.pow(1 - s, 2.2);
-        const osc = Math.sin(s * Math.PI) * 0.02 * (1 - s);
-        R.x = THREE.MathUtils.lerp(-0.115, 0, e);
-        R.y = THREE.MathUtils.lerp(0.10, 0, e) + osc;
-        R.z = THREE.MathUtils.lerp(-0.30, 0, e);
-        R.rx = THREE.MathUtils.lerp(0.95, 0, e);
-        R.rz = THREE.MathUtils.lerp(-1.45, 0, e);
-        R.ry = THREE.MathUtils.lerp(-0.62, 0, e);
-        L.x = THREE.MathUtils.lerp(-0.05, 0, e); L.rz = THREE.MathUtils.lerp(0.22, 0, e);
-        lunge = THREE.MathUtils.lerp(0.07, 0, e); twist = THREE.MathUtils.lerp(0.11, 0, e);
-      } else { punchTime = -1; punchActive = false; }
+      if (pt < 0.11) punchState = { ph: 0, e: Math.pow(pt / 0.11, 2) };
+      else if (pt < 0.23) punchState = { ph: 1, e: 1 - Math.pow(1 - (pt - 0.11) / 0.12, 3), raw: (pt - 0.11) / 0.12 };
+      else if (pt < 0.46) punchState = { ph: 2, e: 1 - Math.pow(1 - (pt - 0.23) / 0.23, 2.2) };
+      else { punchTime = -1; punchActive = false; }
     }
 
-    // 푹신한 착지/소파 눌림: 앞발이 납작해지며 퍼짐
-    const sq = st.squish || 0;
-    root.scale.set(0.86 * (1 + sq * 0.07), 0.86 * (1 - sq * 0.16), 0.86);
-    root.position.y = -0.045 * sq;
+    const zAmp = sprint ? 0.085 : 0.058;
+    const stanceFrac = 0.58;
+    let lunge = 0, twist = 0;
+
+    for (let i = 0; i < 2; i++) {
+      const r = rigs[i]; const side = r.side;
+      // 관절 델타
+      let shZ = 0, shY = 0, shX = 0, shPitch = 0, shYaw = 0, shRoll = 0;
+      let elX = 0.10, elOut = 0.05, elYaw = 0;   // elOut: 팔꿈치 바깥쪽 벌림
+      let wrX = 0.30, wrY = 0, wrZ = 0;
+
+      // ── 걷기/질주: 들기(팔꿈치 굽힘·손목 숙임) → 뻗기(팔꿈치 폄·손목 젖힘) → 딛고 뒤로 차기
+      if (walkBlend > 0.001) {
+        const u = ((phase / TAU) + (i === 0 ? 0 : 0.5)) % 1;
+        let wShZ, wShPitch, wShY, wElX, wElOut, wWrX, wWrZ;
+        if (u < stanceFrac) {
+          // 지지(딛기): 앞쪽에 찍고 → 발가락/발바닥으로 굴리며 뒤로 밀어 차기
+          const s = u / stanceFrac; const e = s * s * (3 - 2 * s);
+          wShZ = lerp(-zAmp, zAmp, e);
+          wShPitch = lerp(-0.07, 0.08, e);
+          wShY = -0.012 * Math.sin(Math.PI * s);
+          wElX = 0.10 - 0.12 * Math.sin(Math.PI * s);
+          wElOut = 0.05;
+          wWrX = lerp(-0.30, 0.20, Math.pow(s, 0.85));
+          wWrZ = side * 0.05 * Math.sin(Math.PI * s);
+        } else {
+          // 스윙(들기): 팔꿈치를 바깥·위로 굽히며 들어올리고 → 손목 아래로 숙임 → 앞으로 뻗어 내려놓기
+          const s = (u - stanceFrac) / (1 - stanceFrac); const e = s * s * (3 - 2 * s);
+          const lift = Math.sin(Math.PI * s);
+          wShZ = lerp(zAmp, -zAmp, e);
+          wShPitch = lerp(0.08, -0.07, e) - 0.04 * lift;
+          wShY = 0.012 * lift;
+          wElX = 0.10 + 0.52 * lift;
+          wElOut = 0.05 + 0.28 * lift;
+          wWrX = lerp(0.20, -0.30, e) - 0.40 * lift;
+          wWrZ = side * 0.07 * lift;
+        }
+        shZ += wShZ * walkBlend; shPitch += wShPitch * walkBlend; shY += wShY * walkBlend;
+        elX += (wElX - 0.10) * walkBlend; elOut += (wElOut - 0.05) * walkBlend;
+        wrX += (wWrX - 0.30) * walkBlend; wrZ += wWrZ * walkBlend;
+      }
+
+      // ── 아이들: 호흡과 팔꿈치·손목 이완
+      const rest = 1 - walkBlend * 0.6;
+      shPitch += Math.sin(t * 1.9 + i * 0.7) * 0.022 * rest;
+      shY += Math.sin(t * 1.9 + i * 0.7) * 0.004 * rest;
+      elX += (0.05 + Math.sin(t * 1.6 + i * 0.9) * 0.055) * rest;
+      wrX += Math.sin(t * 1.35 + i * 0.8) * 0.06 * rest;
+      shRoll += side * 0.012 * Math.sin(t * 1.1 + i);
+      if (fidgetT >= 0 && fidgetSide === i) {
+        const f = fidgetT / 0.72; const env = Math.sin(Math.PI * f);
+        elX += 0.38 * env; elOut += 0.20 * env;
+        wrX -= 0.58 * env; wrY += Math.sin(f * Math.PI * 3) * 0.1 * env;
+        shZ -= 0.02 * env; shPitch -= 0.04 * env;
+      }
+
+      // ── 공중: 상승 시 팔꿈치 접고 발목 아래로 / 하강 시 살짝 펴며 앞으로 뻗기
+      if (airBlend > 0.001) {
+        const vyK = THREE.MathUtils.clamp((st.vy || 0) * 0.14, -1, 1);
+        elX += (0.36 - vyK * 0.14) * airBlend;
+        elOut += 0.24 * airBlend;
+        wrX += (-0.26 - vyK * 0.22) * airBlend;
+        shPitch += (0.03 - vyK * 0.04) * airBlend;
+        shZ -= 0.02 * airBlend;
+        shRoll += side * 0.03 * airBlend;
+      }
+
+      // ── 착지/소파 쿠션: 팔꿈치가 굽어지며 충격 흡수 + 손목 꺾임
+      const sq = st.squish || 0;
+      if (sq > 0.001) {
+        elX += 0.46 * sq; elOut += 0.12 * sq;
+        wrX += 0.32 * sq;
+        shY -= 0.032 * sq;
+        shPitch += 0.04 * sq;
+      }
+
+      // ── 숨기: 팔꿈치를 크게 접어 몸 쪽으로 웅크림
+      if (hideBlend > 0.001) {
+        elX += 0.50 * hideBlend; elOut += 0.40 * hideBlend;
+        wrX += -0.42 * hideBlend;
+        shZ += 0.02 * hideBlend; shY += 0.05 * hideBlend;
+        shX -= side * 0.05 * hideBlend;
+        shPitch -= 0.06 * hideBlend;
+        shYaw += side * 0.20 * hideBlend;
+      }
+
+      // ── 냥펀치 (오른발): 팔꿈치 당겨 접기 → 촥 펴며 손목 스냅 → 통통 복귀
+      if (punchState) {
+        if (i === 1) {
+          const { ph, e } = punchState;
+          if (ph === 0) { // 와인드업
+            elX += 0.45 * e; elOut += 0.26 * e;
+            wrX += -0.55 * e; wrY += -side * 0.10 * e;
+            shZ += 0.09 * e; shY += 0.05 * e; shX += 0.06 * e;
+            shPitch += 0.10 * e; shYaw += -side * 0.18 * e; shRoll += side * 0.18 * e;
+            lunge = Math.max(lunge, 0.022 * e); twist = Math.min(twist, 0.05 * e * -1);
+          } else if (ph === 1) { // 휙! 호를 그리며 팔꿈치 펴기 + 손목 스냅
+            elX = lerp(0.55, 0.02, e) + 0.10;
+            elOut = lerp(0.31, 0.02, e);
+            wrX = lerp(-0.25, 0.95, e); wrZ = lerp(0, side * 0.85, e);
+            shZ = lerp(0.09, -0.30, e); shY = lerp(0.05, 0.085, e);
+            shX = lerp(0.06, -0.115, e);
+            shPitch = lerp(0.10, -0.14, e);
+            shYaw = side * lerp(-0.18, 0.52, e);
+            shRoll = side * lerp(0.18, -0.42, e);
+            lunge = lerp(0.022, 0.065, e); twist = lerp(-0.05, 0.11, e);
+            // 왼발 버티기
+          } else { // 복귀
+            const osc = Math.sin((1 - e) * Math.PI) * 0.03;
+            elX = lerp(0.12, 0.10, e); wrX = lerp(0.95, 0.30, e) + osc;
+            wrZ = lerp(side * 0.85, 0, e);
+            shZ = lerp(-0.30, 0, e); shY = lerp(0.085, 0, e); shX = lerp(-0.115, 0, e);
+            shPitch = lerp(-0.14, 0, e); shYaw = side * lerp(0.52, 0, e); shRoll = side * lerp(-0.42, 0, e);
+            lunge = lerp(0.065, 0, e); twist = lerp(0.11, 0, e);
+          }
+        } else {
+          // 왼발: 살짝 지지하며 버팀
+          elX += 0.12 * (punchState.e); wrX -= 0.12 * punchState.e; shY -= 0.008 * punchState.e;
+        }
+      }
+
+      // 적용
+      r.shoulder.position.set(side * 0.21 + shX, -0.365 + shY, 0.03 + shZ);
+      r.shoulder.rotation.set(BASE_PITCH + shPitch, side * BASE_YAW + shYaw, side * BASE_ROLL + shRoll);
+      r.elbow.rotation.set(elX, -side * elOut + elYaw, 0);
+      r.wrist.rotation.set(wrX, wrY + side * 0.04, wrZ);
+    }
+
+    root.scale.set(0.86 * (1 + (st.squish || 0) * 0.07), 0.86 * (1 - (st.squish || 0) * 0.16), 0.86);
+    root.position.y = -0.04 * (st.squish || 0);
     root.position.z = -lunge * 0.8;
     root.rotation.y = twist;
-
-    const apply = (grp, base, o, side) => {
-      const sqSpread = 1 + sq * 0.07;
-      grp.position.set((base.x + o.x * 1) * sqSpread, base.y + o.y, base.z + o.z);
-      grp.rotation.set(0.14 + o.rx, (side < 0 ? -0.26 : 0.26) + o.ry, (side < 0 ? -0.1 : 0.1) + o.rz);
-    };
-    apply(left, baseL, pose[0], -1);
-    apply(right, baseR, pose[1], 1);
   }
 
   return {
