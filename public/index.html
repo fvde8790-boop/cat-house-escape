@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#f7b267">
 <title>치즈의 대탈출 — 1인칭 고양이 시점 3D</title>
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 <script type="importmap">{"imports":{"three":"/vendor/three/build/three.module.js","three/addons/":"/vendor/three/examples/jsm/"}}</script>
 </head>
 <body>
@@ -58,8 +58,11 @@
     <div id="hideVig"></div>
 
     <div id="staminaWrap"><div id="staminaBar"></div></div>
-    <div id="hintBar">WASD 이동 · Space 점프 · Shift 질주 · E 냥펀치/대화 · 마우스 시점 · V 3인칭 · M 소리</div>
+    <div id="hintBar">WASD 이동 · Space 점프 · Shift 질주 · E/좌클릭 냥펀치·대화 · 마우스 시점(클릭 잠금) · V 3인칭 · M 소리</div>
   </div>
+
+  <!-- ESC로 마우스 잠금이 풀렸을 때만 나타나는 재잠금 칩 -->
+  <button id="lockChip" class="hidden" type="button" aria-label="마우스 시점 다시 잠그기">🖱️ 클릭해서 마우스 시점 다시 잠그기</button>
 
   <!-- 모바일 컨트롤 -->
   <div id="mobile" class="hidden">
@@ -91,7 +94,9 @@
         <div><kbd>Space</kbd> 점프</div>
         <div><kbd>Shift</kbd> 질주</div>
         <div><kbd>E</kbd> 냥펀치·대화·줍기</div>
-        <div><kbd>마우스</kbd> 시점</div>
+        <div><kbd>마우스</kbd> 시점 (클릭 잠금)</div>
+        <div><kbd>좌클릭</kbd> 냥펀치</div>
+        <div><kbd>ESC</kbd> 잠금 해제</div>
         <div><kbd>V</kbd> 3인칭</div>
         <div><kbd>M</kbd> 소리</div>
       </div>
@@ -157,6 +162,6 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js?v=4"></script>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>
