@@ -47,7 +47,7 @@ const S = {
   squishP: 0, squishV: 0, chaseSfxT: 0,
   prompt: null, dialog: null, dialogT: 0, obj: null,
   pending: [], cutT: 0, punchCd: 0, finishSent: false,
-  runId: null
+  runId: null, locked: false
 };
 
 const player = { x: 1.35, y: 0, z: 2.45, vx: 0, vz: 0, vy: 0, onGround: true, coyote: 0, jumpBuf: 0, dist: 0 };
@@ -55,6 +55,60 @@ const SPAWN = { x: 1.35, z: 2.45, yaw: 0.5 };
 const keys = Object.create(null);
 const joy = { active: false, id: null, x: 0, y: 0 };
 let isDragging = false, lastMouse = null, lookPointer = null, lastLook = null;
+
+// ─────────────────────────────────────────────
+// 마우스 시점 잠금 (Pointer Lock)
+//   클릭 → 즉시 잠금 · 잠금 중엔 버튼 없이 movementX/Y로 시점 회전 · ESC 후 재잠금 칩
+//   iframe/제한 환경 등에서 pointerlockerror가 나면 조용히 드래그 시점 폴백
+// ─────────────────────────────────────────────
+const LOCK_SPIKE = 120;      // 브라우저 버그로 튀는 movementX/Y 클램프(px)
+const LOOK_SENS = 0.0022;    // 1px 당 시점 회전량(rad)
+let lockErrorCount = 0;      // 연속 실패 횟수 (3회 연속이면 잠금 불가 환경으로 보고 폴백)
+let lockUnsupported = false;
+
+function isPointerLocked() {
+  const c = $('c');
+  return !!c && document.pointerLockElement === c;
+}
+
+function updateLockChip() {
+  const chip = $('lockChip'); if (!chip) return;
+  const show = S.mode === 'playing' && !isTouch && !S.dialog && !lockUnsupported && !isPointerLocked();
+  chip.classList.toggle('hidden', !show);
+}
+
+function releasePointerLock() {
+  if (document.pointerLockElement) {
+    try { document.exitPointerLock && document.exitPointerLock(); } catch (e) {}
+  }
+}
+
+function requestMouseLock() {
+  const canvas = $('c');
+  if (!canvas || isTouch || S.mode !== 'playing' || lockUnsupported) { updateLockChip(); return; }
+  if (document.pointerLockElement === canvas) return;
+  try {
+    const ret = canvas.requestPointerLock();
+    if (ret && typeof ret.catch === 'function') ret.catch(() => { /* pointerlockerror 이벤트에서 처리 */ });
+  } catch (e) {
+    onPointerLockError();
+  }
+}
+
+function onPointerLockChange() {
+  const locked = isPointerLocked();
+  S.locked = locked;
+  if (locked) { lockErrorCount = 0; isDragging = false; lastMouse = null; }
+  updateLockChip();
+}
+
+function onPointerLockError() {
+  S.locked = false;
+  lockErrorCount++;
+  // ESC 직후 재요청 쿨다운처럼 한두 번은 재시도 여지를 두고, 3회 연속 실패면 iframe 등 잠금 불가 환경으로 보고 드래그 폴백으로 조용히 전환
+  if (lockErrorCount >= 3) lockUnsupported = true;
+  updateLockChip();
+}
 
 let renderer, scene, camera, world, paws, catModel, guide, guideRing, guideArrow, clock;
 let butlers = [];
@@ -229,22 +283,49 @@ function setupInput() {
   window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   const canvas = $('c');
+
+  // 캔버스 클릭 → 즉시 Pointer Lock (이미 잠겨 있으면 click 이벤트는 무시)
   canvas.addEventListener('click', () => {
-    if (S.mode === 'playing' && !isTouch && !document.pointerLockElement) {
-      try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
-    }
+    if (S.mode === 'playing' && !isTouch && !isPointerLocked()) requestMouseLock();
   });
-  document.addEventListener('pointerlockchange', () => { S.locked = document.pointerLockElement === canvas; });
+  document.addEventListener('pointerlockchange', onPointerLockChange);
+  document.addEventListener('pointerlockerror', onPointerLockError);
+
+  // "클릭해서 마우스 시점 다시 잠그기" 칩 → 한 번 클릭으로 즉시 재잠금
+  const lockChip = $('lockChip');
+  if (lockChip) lockChip.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();
+    if (lockUnsupported) { lockUnsupported = false; lockErrorCount = 0; }
+    requestMouseLock();
+  });
+
+  // 마우스 시점 회전: 잠금 중엔 버튼 없이 movementX/Y · 거부/드래그 폴백은 버튼 누른 채 드래그
   document.addEventListener('mousemove', e => {
     if (S.mode !== 'playing') return;
-    if (S.locked || isDragging) {
-      const mx = e.movementX || 0, my = e.movementY || 0;
-      S.tYaw -= mx * 0.0022;
-      S.tPitch = clamp(S.tPitch - my * 0.0022, -1.05, 0.85);
+    if (isPointerLocked()) {
+      const mx = clamp(e.movementX || 0, -LOCK_SPIKE, LOCK_SPIKE);
+      const my = clamp(e.movementY || 0, -LOCK_SPIKE, LOCK_SPIKE);
+      S.tYaw -= mx * LOOK_SENS;
+      S.tPitch = clamp(S.tPitch - my * LOOK_SENS, -1.05, 0.85);
+    } else if (isDragging && lastMouse) {
+      const dx = clamp(e.clientX - lastMouse[0], -LOCK_SPIKE, LOCK_SPIKE);
+      const dy = clamp(e.clientY - lastMouse[1], -LOCK_SPIKE, LOCK_SPIKE);
+      lastMouse = [e.clientX, e.clientY];
+      S.tYaw -= dx * LOOK_SENS;
+      S.tPitch = clamp(S.tPitch - dy * LOOK_SENS, -1.05, 0.85);
     }
   });
-  canvas.addEventListener('mousedown', e => { if (!isTouch && S.mode === 'playing') { isDragging = true; lastMouse = [e.clientX, e.clientY]; } });
-  window.addEventListener('mouseup', () => { isDragging = false; });
+  canvas.addEventListener('mousedown', e => {
+    if (isTouch || S.mode !== 'playing') return;
+    // 잠금 상태의 좌클릭 = 냥펀치(E와 동일) — UI/모달 위 클릭 제외
+    if (isPointerLocked()) {
+      if (e.button === 0 && !S.dialog && e.target === canvas) { e.preventDefault(); doAction(); }
+      return;
+    }
+    // 드래그 폴백 준비 (잠금에 성공하면 pointerlockchange에서 해제)
+    if (e.button === 0) { isDragging = true; lastMouse = [e.clientX, e.clientY]; }
+  });
+  window.addEventListener('mouseup', () => { isDragging = false; lastMouse = null; });
 
   // 터치: 화면 드래그로 시점 회전 (컨트롤 영역 제외)
   canvas.addEventListener('pointerdown', e => {
@@ -347,8 +428,9 @@ function startGame() {
   updateObjective(true);
   toast('🐾 집사 몰래! 먼저 거실 소파 밑을 뒤져 보자!', 3.4);
   updatePromptUI(true);
-  const canvas = $('c');
-  if (!isTouch) { try { const p = canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+  // "모험 시작" 사용자 제스처 안에서 바로 마우스 시점 잠금 시도
+  if (!isTouch) requestMouseLock();
+  updateLockChip();
 }
 
 function resetPlayer() {
@@ -373,7 +455,7 @@ function respawnPlayer() {
 function toggleThirdPerson(forceFirst = false) {
   S.thirdPerson = forceFirst ? false : !S.thirdPerson;
   if (S.thirdPerson) {
-    document.exitPointerLock && document.exitPointerLock();
+    releasePointerLock();
     paws.group.visible = false;
     catModel.group.visible = true;
     toast('🐈 3인칭 시점 (V로 다시 1인칭)', 1.8);
@@ -644,6 +726,7 @@ function talkTo(npc) {
   $('dName').style.color = npc.color || '#d9601e';
   $('dText').textContent = line;
   $('dialog').classList.remove('hidden');
+  releasePointerLock(); updateLockChip();
   audio.meow(0.95 + Math.random() * 0.25, 0.18);
   audio.blip(npc.id === 'pigeon' ? 1.5 : npc.id === 'fish' ? 0.8 : 1.1);
   if (npc.id === 'pigeon') setTimeout(() => { if (S.mode === 'playing') audio.bird(); }, 350);
@@ -655,6 +738,7 @@ function hideDialog() {
   S.dialog = null;
   $('dialog').classList.add('hidden');
   updatePromptUI(true);
+  updateLockChip();
 }
 
 function toast(msg, dur = 2.8) {
@@ -1023,7 +1107,7 @@ function updateHearts() {
 function gameOver() {
   S.mode = 'gameover';
   audio.stopAmbience();
-  document.exitPointerLock && document.exitPointerLock();
+  releasePointerLock(); updateLockChip();
   $('hud').classList.add('hidden');
   $('mobile').classList.add('hidden');
   $('goTime').textContent = fmtTime(S.elapsed);
@@ -1218,6 +1302,7 @@ let fpsEst = 60, fpsAcc = 0, fpsFrames = 0;
 // 시각 업데이트 (카메라/애니메이션/HUD)
 // ─────────────────────────────────────────────
 function visualUpdate(dtReal, t) {
+  updateLockChip();
   // fps
   fpsAcc += dtReal; fpsFrames++;
   if (fpsAcc > 0.5) { fpsEst = Math.round(fpsFrames / fpsAcc); fpsAcc = 0; fpsFrames = 0; }
@@ -1323,7 +1408,7 @@ function startCutscene() {
   S.mode = 'cutscene';
   S.finishTime = S.elapsed;
   audio.stopAmbience();
-  document.exitPointerLock && document.exitPointerLock();
+  releasePointerLock(); updateLockChip();
   $('hud').classList.add('hidden');
   $('mobile').classList.add('hidden');
   $('dialog').classList.add('hidden');
@@ -1413,6 +1498,7 @@ function computeGrade(t, det) {
 }
 
 function showClear() {
+  releasePointerLock(); updateLockChip();
   const t = S.finishTime;
   const g = computeGrade(t, S.detections);
   $('rankStamp').textContent = g;
@@ -1442,6 +1528,7 @@ async function loadBoard() {
 let boardHighlight = '';
 function openBoard() {
   audio.ui();
+  releasePointerLock();
   $('board').classList.remove('hidden');
   renderBoard();
 }
@@ -1546,6 +1633,9 @@ window.__CAT__ = {
   get world() { return world; },
   get butlers() { return butlers; },
   start: startGame,
+  lock: () => ({ locked: isPointerLocked(), errorCount: lockErrorCount, unsupported: lockUnsupported, dragging: isDragging, chip: !$('lockChip').classList.contains('hidden') }),
+  requestLock: requestMouseLock,
+  exitLock: releasePointerLock,
   teleport(x, z, y = 0, yaw = null, pitch = null) {
     player.x = x; player.z = z; player.y = y; player.vx = player.vz = player.vy = 0;
     if (yaw !== null) { S.yaw = yaw; S.tYaw = yaw; }
